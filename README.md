@@ -56,6 +56,7 @@ The generated files and `power.config.json` belong to one environment, so git ig
 | `src/data` | `FailureRepository` with two implementations: Dataverse and demo. |
 | `src/ui` | React components and the `useFailures` hook. |
 | `api` | Azure Functions endpoint that lets an integration log its own failures. It has [its own README](api/README.md). |
+| `pcf` | Status badge control for model-driven apps. It has [its own README](pcf/README.md). |
 
 - `connect.ts` looks for the generated Dataverse service at build time and falls back to demo data when there is none. A fresh clone therefore builds without a Power Platform account.
 - The cause is worked out from the HTTP status and message each time, so improving a rule also corrects old records. The cost is that Dataverse cannot filter by cause.

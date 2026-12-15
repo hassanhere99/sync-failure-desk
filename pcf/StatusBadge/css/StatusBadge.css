@@ -1,0 +1,31 @@
+.SyncFailureDesk-StatusBadge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.87rem;
+  background: #e6eaee;
+}
+
+.SyncFailureDesk-StatusBadge.open {
+  background: #fbe3df;
+  color: #8a2415;
+}
+
+.SyncFailureDesk-StatusBadge.in_progress {
+  background: #fdeecb;
+  color: #6e4b00;
+}
+
+.SyncFailureDesk-StatusBadge.retry_queued {
+  background: #dcebf5;
+  color: #0b4a70;
+}
+
+.SyncFailureDesk-StatusBadge.resolved {
+  background: #dcf0e2;
+  color: #1c5a30;
+}
+
+.SyncFailureDesk-StatusBadge[hidden] {
+  display: none;
+}
