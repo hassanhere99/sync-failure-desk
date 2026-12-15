@@ -1,0 +1,139 @@
+swagger: '2.0'
+info:
+  title: Sync Failure Desk API
+  description: Logs a failed sync as an open row in the Sync Failure table.
+  version: 0.1.0
+host: your-function-app.azurewebsites.net
+basePath: /api
+schemes:
+  - https
+consumes:
+  - application/json
+produces:
+  - application/json
+securityDefinitions:
+  functionKey:
+    type: apiKey
+    in: header
+    name: x-functions-key
+security:
+  - functionKey: []
+paths:
+  /failures:
+    post:
+      operationId: LogFailure
+      summary: Log a failed sync
+      description: >-
+        Creates an open failure with retry count 0. Sending the same eventId again returns 200 and
+        leaves the existing row unchanged.
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/FailureRequest'
+      responses:
+        '200':
+          description: A failure with this eventId already exists. Nothing was changed.
+          schema:
+            $ref: '#/definitions/FailureResult'
+        '201':
+          description: The failure was logged.
+          schema:
+            $ref: '#/definitions/FailureResult'
+        '400':
+          description: The body is not valid JSON, is not an object, or has invalid fields.
+          schema:
+            $ref: '#/definitions/ValidationError'
+        '502':
+          description: Dataverse could not log the failure.
+          schema:
+            $ref: '#/definitions/Error'
+        '503':
+          description: Dataverse stayed busy through all attempts. Send the same event again later.
+          headers:
+            Retry-After:
+              type: integer
+              description: Seconds to wait before sending the event again.
+          schema:
+            $ref: '#/definitions/Error'
+definitions:
+  FailureRequest:
+    type: object
+    required:
+      - eventId
+      - recordRef
+      - sourceSystem
+      - targetSystem
+      - message
+    properties:
+      eventId:
+        type: string
+        format: uuid
+        description: Your unique id for this failure. It becomes the row id.
+        x-ms-summary: Event ID
+      recordRef:
+        type: string
+        minLength: 1
+        maxLength: 100
+        description: Identifies the record that failed, for example a shift number.
+        x-ms-summary: Record reference
+      sourceSystem:
+        type: string
+        minLength: 1
+        maxLength: 100
+        x-ms-summary: Source system
+      targetSystem:
+        type: string
+        minLength: 1
+        maxLength: 100
+        x-ms-summary: Target system
+      httpStatus:
+        type: integer
+        minimum: 100
+        maximum: 599
+        x-nullable: true
+        description: Status returned by the target system. Leave out if there was no response.
+        x-ms-summary: HTTP status
+      message:
+        type: string
+        minLength: 1
+        maxLength: 2000
+        x-ms-summary: Message
+  FailureResult:
+    type: object
+    required:
+      - id
+      - duplicate
+    properties:
+      id:
+        type: string
+        format: uuid
+        description: The eventId, which is also the row id.
+      duplicate:
+        type: boolean
+        description: True when the row already existed.
+  ValidationError:
+    type: object
+    required:
+      - errors
+    properties:
+      errors:
+        type: array
+        items:
+          type: object
+          required:
+            - field
+            - problem
+          properties:
+            field:
+              type: string
+            problem:
+              type: string
+  Error:
+    type: object
+    required:
+      - error
+    properties:
+      error:
+        type: string
