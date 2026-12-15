@@ -1,4 +1,4 @@
-import type { FailurePatch, NewFailure, Status, SyncFailure } from '../domain/types'
+import { STATUSES, type FailurePatch, type NewFailure, type Status, type SyncFailure } from '../domain/types'
 import type { FailureRepository } from './repository'
 
 /** Columns of the sfd_syncfailure table. docs/dataverse-table.md describes how to create it. */
@@ -20,6 +20,9 @@ interface OperationResult<T> {
   success: boolean
   data: T
   error?: { message?: string }
+  skipToken?: string
+  /** Capped at 5000 by Dataverse. */
+  count?: number
 }
 
 export interface ListOptions {
@@ -27,6 +30,9 @@ export interface ListOptions {
   filter?: string
   orderBy?: string[]
   top?: number
+  maxPageSize?: number
+  skipToken?: string
+  count?: boolean
 }
 
 /** The methods this app uses on the service that `pa app add data-source` generates. */
@@ -63,7 +69,7 @@ const COLUMNS: (keyof SyncFailureRow)[] = [
   'createdon',
 ]
 
-const PAGE_LIMIT = 200
+const PAGE_SIZE = 50
 
 function unwrap<T>(result: OperationResult<T>, what: string): T {
   if (!result.success) {
@@ -71,6 +77,8 @@ function unwrap<T>(result: OperationResult<T>, what: string): T {
   }
   return result.data
 }
+
+const statusFilter = (status: Status) => `sfd_status eq ${STATUS_TO_CHOICE[status]}`
 
 function toFailure(row: SyncFailureRow): SyncFailure {
   const status = CHOICE_TO_STATUS.get(row.sfd_status)
@@ -105,14 +113,37 @@ export function createDataverseRepository(service: SyncFailureService): FailureR
   }
 
   return {
-    async list(filter = {}) {
+    async list({ status, pageToken }) {
+      // No `top`: it would end paging after that many rows in total.
       const result = await service.getAll({
         select: COLUMNS,
-        orderBy: ['createdon desc'],
-        top: PAGE_LIMIT,
-        ...(filter.status && { filter: `sfd_status eq ${STATUS_TO_CHOICE[filter.status]}` }),
+        // The key makes the order total, so rows that share a timestamp cannot move between pages.
+        orderBy: ['createdon desc', 'sfd_syncfailureid desc'],
+        maxPageSize: PAGE_SIZE,
+        ...(status && { filter: statusFilter(status) }),
+        ...(pageToken && { skipToken: pageToken }),
       })
-      return unwrap(result, 'load failures').map(toFailure)
+      return {
+        items: unwrap(result, 'load failures').map(toFailure),
+        nextPageToken: result.skipToken || null,
+      }
+    },
+
+    async counts() {
+      const entries = await Promise.all(
+        STATUSES.map(async (status) => {
+          const result = await service.getAll({
+            select: ['sfd_syncfailureid'],
+            filter: statusFilter(status),
+            top: 1,
+            count: true,
+          })
+          unwrap(result, 'count failures')
+          if (result.count === undefined) throw new Error('Could not count failures: Dataverse sent no count')
+          return [status, result.count] as const
+        }),
+      )
+      return Object.fromEntries(entries) as Record<Status, number>
     },
 
     async create(input: NewFailure) {

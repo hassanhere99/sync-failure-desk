@@ -4,20 +4,17 @@ import { classify } from '../domain/classify'
 import { STATUSES, STATUS_LABELS, type Status } from '../domain/types'
 import { FailureDetail } from './FailureDetail'
 import { LogFailureForm } from './LogFailureForm'
-import { useFailures } from './useFailures'
+import { useFailures, type Filter } from './useFailures'
 
-type Filter = Status | 'all'
+const countOf = (counts: Record<Status, number>, value: Filter) =>
+  value === 'all' ? STATUSES.reduce((sum, status) => sum + counts[status], 0) : counts[value]
 
 export function App({ repository, user, isDemo }: Connection) {
-  const { failures, loading, saving, error, act, log } = useFailures(repository, user)
-  const [filter, setFilter] = useState<Filter>('open')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const {
+    filter, changeFilter, failures, counts, selected, select, hasMore, loadMore,
+    loading, loadingMore, saving, error, act, log,
+  } = useFailures(repository, user)
   const [showForm, setShowForm] = useState(false)
-
-  const visible = failures.filter((row) => filter === 'all' || row.status === filter)
-  const selected = failures.find((row) => row.id === selectedId) ?? null
-  const countOf = (value: Filter) =>
-    value === 'all' ? failures.length : failures.filter((row) => row.status === value).length
 
   return (
     <div className="app">
@@ -39,7 +36,7 @@ export function App({ repository, user, isDemo }: Connection) {
             const saved = await log(input)
             if (saved) {
               setShowForm(false)
-              setFilter('open')
+              changeFilter('open')
             }
             return saved
           }}
@@ -48,8 +45,8 @@ export function App({ repository, user, isDemo }: Connection) {
 
       <nav aria-label="Filter by status">
         {([...STATUSES, 'all'] as const).map((value) => (
-          <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
-            {value === 'all' ? 'All' : STATUS_LABELS[value]} <span>{countOf(value)}</span>
+          <button key={value} aria-pressed={filter === value} onClick={() => changeFilter(value)}>
+            {value === 'all' ? 'All' : STATUS_LABELS[value]} {counts && <span>{countOf(counts, value)}</span>}
           </button>
         ))}
       </nav>
@@ -57,8 +54,8 @@ export function App({ repository, user, isDemo }: Connection) {
       <main>
         <section aria-label="Failures" className="list">
           {loading && <p>Loading failures…</p>}
-          {!loading && visible.length === 0 && <p className="empty">No failures with this status.</p>}
-          {visible.length > 0 && (
+          {!loading && !hasMore && failures.length === 0 && <p className="empty">No failures with this status.</p>}
+          {failures.length > 0 && (
             <table>
               <thead>
                 <tr>
@@ -70,10 +67,10 @@ export function App({ repository, user, isDemo }: Connection) {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((row) => (
-                  <tr key={row.id} className={row.id === selectedId ? 'selected' : undefined}>
+                {failures.map((row) => (
+                  <tr key={row.id} className={row.id === selected?.id ? 'selected' : undefined}>
                     <td>
-                      <button className="link" onClick={() => setSelectedId(row.id)}>
+                      <button className="link" onClick={() => select(row)}>
                         {row.recordRef}
                       </button>
                     </td>
@@ -85,6 +82,9 @@ export function App({ repository, user, isDemo }: Connection) {
                 ))}
               </tbody>
             </table>
+          )}
+          {hasMore && (
+            <button onClick={loadMore} disabled={loadingMore}>Load more</button>
           )}
         </section>
 
