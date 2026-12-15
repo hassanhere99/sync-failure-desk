@@ -1,4 +1,4 @@
-import type { SyncFailure } from '../domain/types'
+import { STATUSES, type Status, type SyncFailure } from '../domain/types'
 import type { FailureRepository } from './repository'
 
 const HOUR = 60 * 60 * 1000
@@ -15,15 +15,23 @@ function seed(now: number): SyncFailure[] {
   ]
 }
 
-export function createDemoRepository(now = Date.now()): FailureRepository {
+export function createDemoRepository(now = Date.now(), pageSize = 50): FailureRepository {
   let rows = seed(now)
   let nextId = rows.length + 1
 
   return {
-    async list(filter = {}) {
-      return rows
-        .filter((row) => !filter.status || row.status === filter.status)
-        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    async list({ status, pageToken }) {
+      const matching = rows
+        .filter((row) => !status || row.status === status)
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.id.localeCompare(a.id))
+      const start = Number(pageToken ?? 0)
+      const end = start + pageSize
+      return { items: matching.slice(start, end), nextPageToken: end < matching.length ? String(end) : null }
+    },
+    async counts() {
+      return Object.fromEntries(
+        STATUSES.map((status) => [status, rows.filter((row) => row.status === status).length]),
+      ) as Record<Status, number>
     },
     async create(input) {
       const row: SyncFailure = {

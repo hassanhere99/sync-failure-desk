@@ -62,6 +62,6 @@ The generated files and `power.config.json` belong to one environment, so git ig
 
 ## Known limits
 
-- The list loads the newest 200 failures and has no paging.
+- Dataverse caps each status count at 5000, so a status with more rows shows 5000 and the All count is the sum of the five capped counts.
 - The rules in `src/domain/workflow.ts` run in the browser. Anyone with write access to the table can bypass them, so real enforcement needs Dataverse security roles or a plug-in.
 - If two people edit the same failure, the last save wins.
